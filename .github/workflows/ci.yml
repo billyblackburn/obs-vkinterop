@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout sibling vkshare
+        uses: actions/checkout@v4
+        with:
+          repository: billyblackburn/vkshare
+          path: _deps/vkshare
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build \
+            libobs-dev libsimde-dev libvulkan-dev glslc
+
+      - name: Build vkshare
+        run: |
+          cmake -S _deps/vkshare -B _deps/vkshare/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVKSHARE_BUILD_TESTS=OFF
+          cmake --build _deps/vkshare/build --parallel
+
+      - name: Configure and build obs-vkshare
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DVKSHARE_ROOT="${{ github.workspace }}/_deps/vkshare"
+          cmake --build build --parallel
+
+      - name: Run protocol tests and verify plugin exports
+        run: |
+          ctest --test-dir build --output-on-failure --verbose
+          nm -D --defined-only build/obs-vkshare.so | grep -q obs_module_load
+          nm -D --defined-only build/obs-vkshare.so | grep -q obs_module_ver

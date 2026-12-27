@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(obs-vkshare VERSION 0.1.0 LANGUAGES C)
+project(obs-vkinterop VERSION 0.1.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -31,48 +31,48 @@ if(NOT SIMDE_INCLUDE_DIR)
     set(SIMDE_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/compat")
 endif()
 
-# --- OBS Studio input source plugin: obs-vkshare.so ---
+# --- OBS Studio input source plugin: obs-vkinterop.so ---
 # OBS loads plugins via dlopen() and resolves libobs symbols from the host process.
-add_library(obs-vkshare MODULE src/obs_vkshare_plugin.c)
-target_include_directories(obs-vkshare PRIVATE
+add_library(obs-vkinterop MODULE src/obs_vkinterop_plugin.c)
+target_include_directories(obs-vkinterop PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${OBS_INCLUDE_DIR}
     ${SIMDE_INCLUDE_DIR}
 )
-set_target_properties(obs-vkshare PROPERTIES
+set_target_properties(obs-vkinterop PROPERTIES
     PREFIX ""
-    OUTPUT_NAME "obs-vkshare"
+    OUTPUT_NAME "obs-vkinterop"
     C_VISIBILITY_PRESET hidden
 )
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(obs-vkshare PRIVATE -Wall -Wextra)
+    target_compile_options(obs-vkinterop PRIVATE -Wall -Wextra)
     if(UNIX AND NOT APPLE)
-        target_link_options(obs-vkshare PRIVATE "-Wl,--allow-shlib-undefined")
+        target_link_options(obs-vkinterop PRIVATE "-Wl,--allow-shlib-undefined")
     endif()
 endif()
 
-install(TARGETS obs-vkshare
+install(TARGETS obs-vkinterop
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/obs-plugins"
 )
 
 # --- Protocol unit tests ---
-option(OBS_VKSHARE_BUILD_TESTS "Build obs-vkshare protocol tests" ON)
-if(OBS_VKSHARE_BUILD_TESTS)
+option(OBS_VKINTEROP_BUILD_TESTS "Build obs-vkinterop protocol tests" ON)
+if(OBS_VKINTEROP_BUILD_TESTS)
     enable_testing()
-    add_executable(obs_vkshare_proto_test tests/test_proto.c)
-    target_include_directories(obs_vkshare_proto_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    add_executable(obs_vkinterop_proto_test tests/test_proto.c)
+    target_include_directories(obs_vkinterop_proto_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(obs_vkshare_proto_test PRIVATE -Wall -Wextra)
+        target_compile_options(obs_vkinterop_proto_test PRIVATE -Wall -Wextra)
     endif()
-    add_test(NAME obs_vkshare_proto_test COMMAND obs_vkshare_proto_test)
+    add_test(NAME obs_vkinterop_proto_test COMMAND obs_vkinterop_proto_test)
 endif()
 
 # --- Optional Vulkan zero-copy demo producer & C/Python sender library ---
-option(OBS_VKSHARE_BUILD_DEMO "Build the Vulkan vkshare_obs_demo producer and sender library" ON)
-if(OBS_VKSHARE_BUILD_DEMO)
-    set(VKSHARE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../vkshare" CACHE PATH "Path to vkshare repo")
-    find_path(VKSHARE_INCLUDE_DIR NAMES vkshare.h HINTS "${VKSHARE_ROOT}/include" /usr/include /usr/local/include)
-    find_library(VKSHARE_LIBRARY NAMES vkshare HINTS "${VKSHARE_ROOT}/build" /usr/lib /usr/local/lib)
+option(OBS_VKINTEROP_BUILD_DEMO "Build the Vulkan vkinterop_obs_demo producer and sender library" ON)
+if(OBS_VKINTEROP_BUILD_DEMO)
+    set(VKINTEROP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../vkinterop" CACHE PATH "Path to vkinterop repo")
+    find_path(VKINTEROP_INCLUDE_DIR NAMES vkinterop.h HINTS "${VKINTEROP_ROOT}/include" /usr/include /usr/local/include)
+    find_library(VKINTEROP_LIBRARY NAMES vkinterop HINTS "${VKINTEROP_ROOT}/build" /usr/lib /usr/local/lib)
 
     set(VK_LIB_HINTS /usr/lib /usr/lib64 /usr/lib/x86_64-linux-gnu /usr/local/lib)
     if(NOT Vulkan_LIBRARY)
@@ -84,22 +84,22 @@ if(OBS_VKSHARE_BUILD_DEMO)
     find_package(Vulkan QUIET)
     find_program(GLSLC_EXECUTABLE NAMES glslc HINTS /usr/bin /usr/local/bin "$ENV{CONDA_PREFIX}/bin")
 
-    if(VKSHARE_INCLUDE_DIR AND VKSHARE_LIBRARY AND Vulkan_FOUND)
-        # Reusable C/Python DMA-BUF sender library (libvkshare_obs_sender.so)
-        add_library(vkshare_obs_sender SHARED src/vkshare_obs_sender.c)
-        target_include_directories(vkshare_obs_sender PRIVATE
+    if(VKINTEROP_INCLUDE_DIR AND VKINTEROP_LIBRARY AND Vulkan_FOUND)
+        # Reusable C/Python DMA-BUF sender library (libvkinterop_obs_sender.so)
+        add_library(vkinterop_obs_sender SHARED src/vkinterop_obs_sender.c)
+        target_include_directories(vkinterop_obs_sender PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/include
-            ${VKSHARE_INCLUDE_DIR}
+            ${VKINTEROP_INCLUDE_DIR}
         )
-        target_link_libraries(vkshare_obs_sender PRIVATE ${VKSHARE_LIBRARY} Vulkan::Vulkan)
-        set_target_properties(vkshare_obs_sender PROPERTIES
+        target_link_libraries(vkinterop_obs_sender PRIVATE ${VKINTEROP_LIBRARY} Vulkan::Vulkan)
+        set_target_properties(vkinterop_obs_sender PROPERTIES
             C_VISIBILITY_PRESET hidden
-            BUILD_RPATH "${VKSHARE_ROOT}/build"
+            BUILD_RPATH "${VKINTEROP_ROOT}/build"
         )
         if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-            target_compile_options(vkshare_obs_sender PRIVATE -Wall -Wextra)
+            target_compile_options(vkinterop_obs_sender PRIVATE -Wall -Wextra)
             if(UNIX AND NOT APPLE)
-                target_link_options(vkshare_obs_sender PRIVATE "-Wl,--allow-shlib-undefined")
+                target_link_options(vkinterop_obs_sender PRIVATE "-Wl,--allow-shlib-undefined")
             endif()
         endif()
 
@@ -115,29 +115,29 @@ if(OBS_VKSHARE_BUILD_DEMO)
                 COMMENT "Compiling shaders/demo.comp to embedded SPIR-V"
             )
 
-            add_executable(vkshare_obs_demo
-                examples/vkshare_obs_demo.c
+            add_executable(vkinterop_obs_demo
+                examples/vkinterop_obs_demo.c
                 "${DEMO_SPV_HEADER}"
             )
-            target_include_directories(vkshare_obs_demo PRIVATE
+            target_include_directories(vkinterop_obs_demo PRIVATE
                 ${CMAKE_CURRENT_SOURCE_DIR}/include
                 ${CMAKE_CURRENT_BINARY_DIR}
-                ${VKSHARE_INCLUDE_DIR}
+                ${VKINTEROP_INCLUDE_DIR}
             )
-            target_link_libraries(vkshare_obs_demo PRIVATE ${VKSHARE_LIBRARY} Vulkan::Vulkan)
-            set_target_properties(vkshare_obs_demo PROPERTIES
-                BUILD_RPATH "${VKSHARE_ROOT}/build"
+            target_link_libraries(vkinterop_obs_demo PRIVATE ${VKINTEROP_LIBRARY} Vulkan::Vulkan)
+            set_target_properties(vkinterop_obs_demo PROPERTIES
+                BUILD_RPATH "${VKINTEROP_ROOT}/build"
             )
             if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-                target_compile_options(vkshare_obs_demo PRIVATE -Wall -Wextra)
+                target_compile_options(vkinterop_obs_demo PRIVATE -Wall -Wextra)
                 if(UNIX AND NOT APPLE)
-                    target_link_options(vkshare_obs_demo PRIVATE "-Wl,--allow-shlib-undefined")
+                    target_link_options(vkinterop_obs_demo PRIVATE "-Wl,--allow-shlib-undefined")
                 endif()
             endif()
         else()
-            message(STATUS "Skipping vkshare_obs_demo (glslc not found)")
+            message(STATUS "Skipping vkinterop_obs_demo (glslc not found)")
         endif()
     else()
-        message(STATUS "Skipping vkshare_obs_demo and vkshare_obs_sender (need vkshare + Vulkan)")
+        message(STATUS "Skipping vkinterop_obs_demo and vkinterop_obs_sender (need vkinterop + Vulkan)")
     endif()
 endif()

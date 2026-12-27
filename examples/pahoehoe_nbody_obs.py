@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Stream pahoehoe's 60 FPS GPU Tiled N-Body Galaxy Merger directly into OBS Studio
-via obs-vkshare DMA-BUF with true alpha transparency (no black box, no browser,
+via obs-vkinterop DMA-BUF with true alpha transparency (no black box, no browser,
 no MJPEG).
 """
 
@@ -16,12 +16,12 @@ from pathlib import Path
 
 import numpy as np
 
-# Import obs_vkshare from ../python and pahoe from installed/sibling environment.
+# Import obs_vkinterop from ../python and pahoe from installed/sibling environment.
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "python"))
 
 import pahoe
-from obs_vkshare import Sender
+from obs_vkinterop import Sender
 
 _RENDER_ALPHA_SLANG = """
 struct RenderPC {
@@ -187,8 +187,8 @@ def init_twin_galaxies(n: int, g_val: float = 1.0):
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Stream pahoehoe N-Body Galaxy Merger to OBS via obs-vkshare")
-    ap.add_argument("--channel", default="default", help="OBS vkshare named channel (default: default)")
+    ap = argparse.ArgumentParser(description="Stream pahoehoe N-Body Galaxy Merger to OBS via obs-vkinterop")
+    ap.add_argument("--channel", default="default", help="OBS vkinterop named channel (default: default)")
     ap.add_argument("--socket", default=None, help="Optional custom socket path override")
     ap.add_argument("--size", type=int, default=720, help="Square frame size in pixels (default: 720)")
     ap.add_argument("--stars", type=int, default=4096, help="Number of stars (default: 4096)")
@@ -230,7 +230,7 @@ def main() -> None:
     with Sender(W, W, channel=args.channel, socket_path=args.socket, wait_seconds=15.0) as obs:
         sync_str = "explicit-drm-syncobj" if obs.explicit_sync else "implicit-dmabuf"
         print(
-            f"[obs-vkshare] connected to channel '{args.channel}' (sync={sync_str}) — "
+            f"[obs-vkinterop] connected to channel '{args.channel}' (sync={sync_str}) — "
             f"streaming {N}-star pahoehoe N-Body ({W}x{W} RGBA alpha @ {args.fps:.0f} FPS)",
             flush=True,
         )

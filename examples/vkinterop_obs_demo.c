@@ -1,17 +1,17 @@
 /*
- * vkshare_obs_demo.c — Animated 60 FPS zero-copy Vulkan DMA-BUF producer for
- * obs-vkshare with named channels and explicit DRM syncobj GPU synchronization.
+ * vkinterop_obs_demo.c — Animated 60 FPS zero-copy Vulkan DMA-BUF producer for
+ * obs-vkinterop with named channels and explicit DRM syncobj GPU synchronization.
  *
- * Allocates two shareable DMA-BUF 2D images via vkshare_export_image() and an
- * external OPAQUE_FD timeline semaphore via vkshare_export_semaphore(), renders
+ * Allocates two shareable DMA-BUF 2D images via vkinterop_export_image() and an
+ * external OPAQUE_FD timeline semaphore via vkinterop_export_semaphore(), renders
  * a GPU compute shader with true alpha transparency directly on the GPU, and
  * streams slot + timeline sync points to OBS with zero CPU pixel copies and
  * zero post-submit CPU stalls.
  */
-#include "obs_vkshare_proto.h"
+#include "obs_vkinterop_proto.h"
 #include "demo_comp_spv.h"
 
-#include <vkshare.h>
+#include <vkinterop.h>
 #include <vulkan/vulkan.h>
 
 #include <errno.h>
@@ -97,7 +97,7 @@ static int connect_obs_socket(const char *path, double wait_seconds) {
             return -1;
         }
         struct sockaddr_un addr;
-        socklen_t addr_len = obs_vkshare_fill_sockaddr(&addr, path);
+        socklen_t addr_len = obs_vkinterop_fill_sockaddr(&addr, path);
         if (connect(fd, (struct sockaddr *)&addr, addr_len) == 0) {
             return fd;
         }
@@ -123,11 +123,11 @@ static void usage(const char *prog) {
             "Usage: %s [--channel NAME] [--socket PATH] [--width W] [--height H] "
             "[--fps FPS] [--seconds SEC] [--wait SEC] [--no-explicit-sync]\n"
             "Defaults: --channel %s --width 1280 --height 720 --fps 60 --seconds 0 --wait 30\n",
-            prog, OBS_VKSHARE_DEFAULT_CHANNEL);
+            prog, OBS_VKINTEROP_DEFAULT_CHANNEL);
 }
 
 int main(int argc, char **argv) {
-    const char *channel = OBS_VKSHARE_DEFAULT_CHANNEL;
+    const char *channel = OBS_VKINTEROP_DEFAULT_CHANNEL;
     const char *custom_socket = NULL;
     uint32_t width = 1280;
     uint32_t height = 720;
@@ -166,7 +166,7 @@ int main(int argc, char **argv) {
     char resolved_socket[108];
     const char *socket_path = custom_socket;
     if (!socket_path || socket_path[0] == '\0') {
-        if (!obs_vkshare_channel_socket_path(channel, resolved_socket, sizeof(resolved_socket))) {
+        if (!obs_vkinterop_channel_socket_path(channel, resolved_socket, sizeof(resolved_socket))) {
             fprintf(stderr, "invalid channel name: %s\n", channel);
             return 2;
         }
@@ -183,13 +183,13 @@ int main(int argc, char **argv) {
     VkDevice device = VK_NULL_HANDLE;
     VkQueue queue = VK_NULL_HANDLE;
     uint32_t queue_family = UINT32_MAX;
-    vkshare_device_t *share = NULL;
+    vkinterop_device_t *share = NULL;
 
-    vkshare_image_t slots[NUM_SLOTS] = {0};
-    vkshare_semaphore_t timeline_sem = {0};
+    vkinterop_image_t slots[NUM_SLOTS] = {0};
+    vkinterop_semaphore_t timeline_sem = {0};
     bool explicit_sync = false;
-    int send_fds[OBS_VKSHARE_MAX_FDS];
-    for (uint32_t i = 0; i < OBS_VKSHARE_MAX_FDS; ++i) {
+    int send_fds[OBS_VKINTEROP_MAX_FDS];
+    for (uint32_t i = 0; i < OBS_VKINTEROP_MAX_FDS; ++i) {
         send_fds[i] = -1;
     }
     size_t send_fd_count = 0;
@@ -213,8 +213,8 @@ int main(int argc, char **argv) {
 
     VkApplicationInfo app_info = {
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
-        .pApplicationName = "vkshare-obs-demo",
-        .pEngineName = "vkshare",
+        .pApplicationName = "vkinterop-obs-demo",
+        .pEngineName = "vkinterop",
         .apiVersion = VK_API_VERSION_1_2,
     };
     VkInstanceCreateInfo inst_info = {
@@ -311,29 +311,29 @@ int main(int argc, char **argv) {
     }
     vkGetDeviceQueue(device, queue_family, 0, &queue);
 
-    if (vkshare_device_create(instance, phys, device, &share) != VK_SUCCESS) {
-        fprintf(stderr, "vkshare_device_create failed: %s\n", vkshare_last_error());
+    if (vkinterop_device_create(instance, phys, device, &share) != VK_SUCCESS) {
+        fprintf(stderr, "vkinterop_device_create failed: %s\n", vkinterop_last_error());
         goto cleanup;
     }
 
     const VkFormat vk_fmt = VK_FORMAT_R8G8B8A8_UNORM;
-    const uint32_t drm_fmt = OBS_VKSHARE_DRM_FORMAT_ABGR8888;
+    const uint32_t drm_fmt = OBS_VKINTEROP_DRM_FORMAT_ABGR8888;
     VkImageUsageFlags direct_usage = VK_IMAGE_USAGE_STORAGE_BIT |
                                      VK_IMAGE_USAGE_TRANSFER_DST_BIT |
                                      VK_IMAGE_USAGE_SAMPLED_BIT;
     VkImageUsageFlags copy_usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT |
                                    VK_IMAGE_USAGE_SAMPLED_BIT;
 
-    uint64_t chosen_mod = VKSHARE_DRM_MODIFIER_LINEAR;
+    uint64_t chosen_mod = VKINTEROP_DRM_MODIFIER_LINEAR;
     VkImageTiling chosen_tiling = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT;
     VkImageUsageFlags export_usage = copy_usage;
 
-    if (vkshare_find_drm_modifier(share, vk_fmt, direct_usage, VKSHARE_HANDLE_DMA_BUF,
+    if (vkinterop_find_drm_modifier(share, vk_fmt, direct_usage, VKINTEROP_HANDLE_DMA_BUF,
                                   VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT, VK_TRUE,
                                   &chosen_mod) == VK_SUCCESS) {
         direct_storage = true;
         export_usage = direct_usage;
-    } else if (vkshare_find_drm_modifier(share, vk_fmt, copy_usage, VKSHARE_HANDLE_DMA_BUF,
+    } else if (vkinterop_find_drm_modifier(share, vk_fmt, copy_usage, VKINTEROP_HANDLE_DMA_BUF,
                                          VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT, VK_TRUE,
                                          &chosen_mod) == VK_SUCCESS) {
         direct_storage = false;
@@ -345,36 +345,36 @@ int main(int argc, char **argv) {
         export_usage = copy_usage;
     }
 
-    vkshare_image_info_t img_info = {
+    vkinterop_image_info_t img_info = {
         .width = width,
         .height = height,
         .format = vk_fmt,
         .usage = export_usage,
         .tiling = chosen_tiling,
         .drm_modifier = chosen_tiling == VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT ? chosen_mod : 0,
-        .handle_type = VKSHARE_HANDLE_DMA_BUF,
-        .memory_type_index = VKSHARE_INVALID_MEMORY_TYPE,
+        .handle_type = VKINTEROP_HANDLE_DMA_BUF,
+        .memory_type_index = VKINTEROP_INVALID_MEMORY_TYPE,
         .flags = 0,
     };
 
     for (uint32_t i = 0; i < NUM_SLOTS; ++i) {
-        if (vkshare_export_image(share, &img_info, &slots[i], &send_fds[i]) != VK_SUCCESS) {
-            fprintf(stderr, "vkshare_export_image[%u] failed: %s\n", i, vkshare_last_error());
+        if (vkinterop_export_image(share, &img_info, &slots[i], &send_fds[i]) != VK_SUCCESS) {
+            fprintf(stderr, "vkinterop_export_image[%u] failed: %s\n", i, vkinterop_last_error());
             goto cleanup;
         }
     }
     send_fd_count = NUM_SLOTS;
 
-    vkshare_caps_t caps = {0};
-    if (want_explicit_sync && vkshare_device_caps(share, &caps) == VK_SUCCESS &&
+    vkinterop_caps_t caps = {0};
+    if (want_explicit_sync && vkinterop_device_caps(share, &caps) == VK_SUCCESS &&
         caps.semaphore_opaque_fd_export && caps.timeline_semaphore) {
-        vkshare_semaphore_info_t sem_info = {
-            .handle_type = VKSHARE_HANDLE_OPAQUE_FD,
+        vkinterop_semaphore_info_t sem_info = {
+            .handle_type = VKINTEROP_HANDLE_OPAQUE_FD,
             .timeline = VK_TRUE,
             .initial_value = 0,
         };
         int sem_fd = -1;
-        if (vkshare_export_semaphore(share, &sem_info, &timeline_sem, &sem_fd) == VK_SUCCESS) {
+        if (vkinterop_export_semaphore(share, &sem_info, &timeline_sem, &sem_fd) == VK_SUCCESS) {
             send_fds[send_fd_count++] = sem_fd;
             explicit_sync = true;
         }
@@ -584,12 +584,12 @@ int main(int argc, char **argv) {
         goto cleanup;
     }
 
-    obs_vkshare_msg_t cfg;
+    obs_vkinterop_msg_t cfg;
     memset(&cfg, 0, sizeof(cfg));
-    cfg.magic = OBS_VKSHARE_MAGIC;
-    cfg.version = OBS_VKSHARE_VERSION;
-    cfg.type = OBS_VKSHARE_MSG_CONFIG;
-    cfg.flags = explicit_sync ? OBS_VKSHARE_FLAG_EXPLICIT_SYNC : OBS_VKSHARE_FLAG_NONE;
+    cfg.magic = OBS_VKINTEROP_MAGIC;
+    cfg.version = OBS_VKINTEROP_VERSION;
+    cfg.type = OBS_VKINTEROP_MSG_CONFIG;
+    cfg.flags = explicit_sync ? OBS_VKINTEROP_FLAG_EXPLICIT_SYNC : OBS_VKINTEROP_FLAG_NONE;
     cfg.width = width;
     cfg.height = height;
     cfg.drm_format = drm_fmt;
@@ -600,7 +600,7 @@ int main(int argc, char **argv) {
         cfg.modifiers[i] = slots[i].drm_modifier;
     }
 
-    if (obs_vkshare_send_msg(sock_fd, &cfg, send_fds, send_fd_count) != 0) {
+    if (obs_vkinterop_send_msg(sock_fd, &cfg, send_fds, send_fd_count) != 0) {
         fprintf(stderr, "failed to send CONFIG to OBS: %s\n", strerror(errno));
         goto cleanup;
     }
@@ -765,15 +765,15 @@ int main(int argc, char **argv) {
         }
         submit_time_accum += (now_seconds() - t0);
 
-        obs_vkshare_msg_t fmsg;
+        obs_vkinterop_msg_t fmsg;
         memset(&fmsg, 0, sizeof(fmsg));
-        fmsg.magic = OBS_VKSHARE_MAGIC;
-        fmsg.version = OBS_VKSHARE_VERSION;
-        fmsg.type = OBS_VKSHARE_MSG_FRAME;
+        fmsg.magic = OBS_VKINTEROP_MAGIC;
+        fmsg.version = OBS_VKINTEROP_VERSION;
+        fmsg.type = OBS_VKINTEROP_MSG_FRAME;
         fmsg.slot = slot;
         fmsg.frame_id = frame_id;
         fmsg.sync_point = signal_point;
-        if (obs_vkshare_send_msg(sock_fd, &fmsg, NULL, 0) != 0) {
+        if (obs_vkinterop_send_msg(sock_fd, &fmsg, NULL, 0) != 0) {
             fprintf(stderr, "[info] OBS disconnected (%s)\n", strerror(errno));
             break;
         }
@@ -827,19 +827,19 @@ cleanup:
         if (scratch_image != VK_NULL_HANDLE) vkDestroyImage(device, scratch_image, NULL);
         if (scratch_mem != VK_NULL_HANDLE) vkFreeMemory(device, scratch_mem, NULL);
     }
-    for (uint32_t i = 0; i < OBS_VKSHARE_MAX_FDS; ++i) {
+    for (uint32_t i = 0; i < OBS_VKINTEROP_MAX_FDS; ++i) {
         if (send_fds[i] >= 0) close(send_fds[i]);
     }
     if (share) {
         if (timeline_sem.semaphore != VK_NULL_HANDLE) {
-            vkshare_semaphore_destroy(share, &timeline_sem);
+            vkinterop_semaphore_destroy(share, &timeline_sem);
         }
         for (uint32_t i = 0; i < NUM_SLOTS; ++i) {
             if (slots[i].image != VK_NULL_HANDLE || slots[i].memory != VK_NULL_HANDLE) {
-                vkshare_image_destroy(share, &slots[i]);
+                vkinterop_image_destroy(share, &slots[i]);
             }
         }
-        vkshare_device_destroy(share);
+        vkinterop_device_destroy(share);
     }
     if (device != VK_NULL_HANDLE) vkDestroyDevice(device, NULL);
     if (instance != VK_NULL_HANDLE) vkDestroyInstance(instance, NULL);

@@ -91,9 +91,10 @@ python examples/pahoehoe_nbody_obs.py --channel galaxy --size 720 --stars 4096
 GPU-rendered channels directly from `pahoe.Image` DMA-BUF exports into OBS with **no host
 uploads/downloads in the streaming loop** (asserted via `Device.stats()`):
 
-- `stage` — full-frame obsidian-ember studio backdrop (`1920x1080`, opaque Slang kernel)
+- `stage` — full-frame obsidian studio backdrop with slowly shifting aura (`1920x1080`, opaque Slang kernel)
 - `gyro` — transparent raymarched five-ring chrome armillary + crystal (`1920x1080`, right-weighted
-  framing, 2x2 anti-aliased straight-alpha overlay)
+  framing, smooth-blended ring intersections, 2x2 anti-aliased straight-alpha overlay); accent
+  palette drifts smoothly between Ember, Magenta/Violet, and Teal/Gold over ~28 s
 
 Each frame writes directly into the active `pahoe.Image` slot with Slang storage-image kernels,
 signals an exported DRM timeline semaphore, and sends a zero-fd FRAME notification. On Steam

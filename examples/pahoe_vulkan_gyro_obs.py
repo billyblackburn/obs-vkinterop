@@ -57,6 +57,37 @@ struct StagePC {
 };
 [[vk::push_constant]] ConstantBuffer<StagePC> pc;
 
+struct Pal {
+    float3 b1;
+    float3 b2;
+    float3 b3;
+    float3 bg_hi;
+    float3 bg_aura;
+    float3 rim;
+};
+
+Pal palette(float t) {
+    float p = t * 0.224f;
+    float w0 = pow(0.5f + 0.5f * cos(p), 2.0f);
+    float w1 = pow(0.5f + 0.5f * cos(p - 2.0944f), 2.0f);
+    float w2 = pow(0.5f + 0.5f * cos(p - 4.1888f), 2.0f);
+    float inv = 1.0f / max(w0 + w1 + w2, 1e-5f);
+    Pal o;
+    o.b1 = (w0 * float3(1.00f, 0.32f, 0.06f) + w1 * float3(0.95f, 0.22f, 0.55f) +
+            w2 * float3(0.10f, 0.85f, 0.60f)) * inv;
+    o.b2 = (w0 * float3(1.00f, 0.74f, 0.28f) + w1 * float3(0.55f, 0.36f, 1.00f) +
+            w2 * float3(0.90f, 0.78f, 0.22f)) * inv;
+    o.b3 = (w0 * float3(0.20f, 0.78f, 0.88f) + w1 * float3(0.20f, 0.85f, 0.95f) +
+            w2 * float3(0.25f, 0.45f, 1.00f)) * inv;
+    o.bg_hi = (w0 * float3(0.060f, 0.030f, 0.050f) + w1 * float3(0.045f, 0.022f, 0.070f) +
+               w2 * float3(0.015f, 0.045f, 0.055f)) * inv;
+    o.bg_aura = (w0 * float3(0.100f, 0.035f, 0.030f) + w1 * float3(0.070f, 0.025f, 0.100f) +
+                 w2 * float3(0.015f, 0.065f, 0.060f)) * inv;
+    o.rim = (w0 * float3(1.00f, 0.45f, 0.12f) + w1 * float3(0.85f, 0.30f, 0.95f) +
+             w2 * float3(0.15f, 0.85f, 0.72f)) * inv;
+    return o;
+}
+
 float hash21(float2 p) {
     p = frac(p * float2(123.34f, 456.21f));
     p += dot(p, p + 45.32f);
@@ -70,12 +101,10 @@ void stage_backdrop(uint3 tid : SV_DispatchThreadID) {
     float2 uv = (float2(tid.x, tid.y) + 0.5f) / float2(pc.width, pc.height);
     float2 q = uv - 0.5f;
     float r2 = dot(q, q);
-    float3 bg = lerp(float3(0.008f, 0.006f, 0.016f), float3(0.060f, 0.030f, 0.050f),
-                     saturate(1.0f - r2 * 2.2f));
-    bg += float3(0.100f, 0.035f, 0.030f) *
-          exp(-r2 * 7.0f) * (0.85f + 0.15f * sin(pc.time * 0.7f));
-    bg += float3(0.070f, 0.030f, 0.045f) *
-          exp(-abs(uv.y - 0.78f) * 10.0f) * 0.35f;
+    Pal pal = palette(pc.time);
+    float3 bg = lerp(float3(0.008f, 0.006f, 0.016f), pal.bg_hi, saturate(1.0f - r2 * 2.2f));
+    bg += pal.bg_aura * exp(-r2 * 7.0f) * (0.85f + 0.15f * sin(pc.time * 0.7f));
+    bg += pal.bg_aura * 0.70f * exp(-abs(uv.y - 0.78f) * 10.0f) * 0.35f;
     // Static per-pixel dither so dark gradients stay clean through H.264 encoding.
     bg += (hash21(float2(tid.x, tid.y)) - 0.5f) * 0.010f;
     // Dim the top strip so the OBS title/proof HUD stays readable.
@@ -86,7 +115,8 @@ void stage_backdrop(uint3 tid : SV_DispatchThreadID) {
 """
 
 # ---------------------------------------------------------------------------
-# Gyroscope: transparent 2x2 anti-aliased raymarched chrome rings + crystal
+# Gyroscope: transparent 2x2 anti-aliased raymarched smoothly-blended chrome
+# armillary + crystal; accent palette drifts slowly over time.
 # ---------------------------------------------------------------------------
 
 _GYRO_SLANG = """
@@ -98,6 +128,37 @@ struct GyroPC {
     float time;
 };
 [[vk::push_constant]] ConstantBuffer<GyroPC> pc;
+
+struct Pal {
+    float3 b1;
+    float3 b2;
+    float3 b3;
+    float3 bg_hi;
+    float3 bg_aura;
+    float3 rim;
+};
+
+Pal palette(float t) {
+    float p = t * 0.224f;
+    float w0 = pow(0.5f + 0.5f * cos(p), 2.0f);
+    float w1 = pow(0.5f + 0.5f * cos(p - 2.0944f), 2.0f);
+    float w2 = pow(0.5f + 0.5f * cos(p - 4.1888f), 2.0f);
+    float inv = 1.0f / max(w0 + w1 + w2, 1e-5f);
+    Pal o;
+    o.b1 = (w0 * float3(1.00f, 0.32f, 0.06f) + w1 * float3(0.95f, 0.22f, 0.55f) +
+            w2 * float3(0.10f, 0.85f, 0.60f)) * inv;
+    o.b2 = (w0 * float3(1.00f, 0.74f, 0.28f) + w1 * float3(0.55f, 0.36f, 1.00f) +
+            w2 * float3(0.90f, 0.78f, 0.22f)) * inv;
+    o.b3 = (w0 * float3(0.20f, 0.78f, 0.88f) + w1 * float3(0.20f, 0.85f, 0.95f) +
+            w2 * float3(0.25f, 0.45f, 1.00f)) * inv;
+    o.bg_hi = (w0 * float3(0.060f, 0.030f, 0.050f) + w1 * float3(0.045f, 0.022f, 0.070f) +
+               w2 * float3(0.015f, 0.045f, 0.055f)) * inv;
+    o.bg_aura = (w0 * float3(0.100f, 0.035f, 0.030f) + w1 * float3(0.070f, 0.025f, 0.100f) +
+                 w2 * float3(0.015f, 0.065f, 0.060f)) * inv;
+    o.rim = (w0 * float3(1.00f, 0.45f, 0.12f) + w1 * float3(0.85f, 0.30f, 0.95f) +
+             w2 * float3(0.15f, 0.85f, 0.72f)) * inv;
+    return o;
+}
 
 float3 rotX(float3 p, float a) {
     float c = cos(a);
@@ -127,21 +188,20 @@ float sdOcta(float3 p, float s) {
     return (p.x + p.y + p.z - s) * 0.57735027f;
 }
 
+float smin(float a, float b, float k) {
+    float h = saturate(0.5f + 0.5f * (b - a) / k);
+    return lerp(b, a, h) - k * h * (1.0f - h);
+}
+
 float map(float3 p, float t) {
-    float d = 100.0f;
-    float3 a = rotX(rotY(p, t * 0.40f), 0.25f);
-    d = min(d, sdTorusZ(a, 1.04f, 0.075f));
-    float3 b = rotY(rotX(p, 0.95f), -t * 0.32f);
-    d = min(d, sdTorusZ(b, 1.04f, 0.075f));
-    float3 c = rotZ(rotX(p, -0.75f), t * 0.27f);
-    d = min(d, sdTorusZ(c, 1.04f, 0.075f));
-    float3 e = rotZ(rotY(p, 0.60f), 1.15f);
-    d = min(d, sdTorusZ(e, 0.78f, 0.060f));
-    float3 f = rotY(rotX(p, -0.50f), t * 0.21f + 0.70f);
-    d = min(d, sdTorusZ(f, 0.78f, 0.060f));
-    float3 o = rotY(rotX(p, t * 0.35f), t * 0.45f);
-    d = min(d, sdOcta(o, 0.29f) - 0.035f);
-    return d;
+    // Smooth unions fuse ring intersections into soft metallic fillets.
+    float d = sdTorusZ(rotX(rotY(p, t * 0.40f), 0.25f), 1.04f, 0.075f);
+    d = smin(d, sdTorusZ(rotY(rotX(p, 0.95f), -t * 0.32f), 1.04f, 0.075f), 0.055f);
+    d = smin(d, sdTorusZ(rotZ(rotX(p, -0.75f), t * 0.27f), 1.04f, 0.075f), 0.055f);
+    d = smin(d, sdTorusZ(rotZ(rotY(p, 0.60f), 1.15f), 0.78f, 0.060f), 0.045f);
+    d = smin(d, sdTorusZ(rotY(rotX(p, -0.50f), t * 0.21f + 0.70f), 0.78f, 0.060f), 0.045f);
+    float core = sdOcta(rotY(rotX(p, t * 0.35f), t * 0.45f), 0.29f) - 0.035f;
+    return min(d, core);
 }
 
 float3 calcNormal(float3 p, float t) {
@@ -154,25 +214,25 @@ float3 calcNormal(float3 p, float t) {
         k.xxx * map(p + k.xxx * e, t));
 }
 
-float3 studio(float3 r, float t) {
+float3 studio(float3 r, float t, Pal pal) {
     float y = saturate(r.y * 0.5f + 0.5f);
     float3 env = lerp(float3(0.012f, 0.008f, 0.018f), float3(0.110f, 0.055f, 0.075f), y);
     env += float3(0.16f, 0.06f, 0.03f) * exp(-abs(r.y - 0.05f) * 7.0f);
     float b1 = smoothstep(0.20f, 0.0f, abs(r.y - 0.26f - 0.10f * sin(r.x * 2.2f + t * 0.3f)));
     float b2 = smoothstep(0.16f, 0.0f, abs(r.x - 0.58f - 0.10f * sin(r.z * 2.0f - t * 0.25f)));
     float b3 = smoothstep(0.14f, 0.0f, abs(r.x + 0.62f + 0.08f * sin(r.y * 3.0f)));
-    env += float3(1.00f, 0.32f, 0.06f) * b1 * 1.05f;
-    env += float3(1.00f, 0.74f, 0.28f) * b2 * 0.90f;
-    env += float3(0.20f, 0.78f, 0.88f) * b3 * 0.80f;
+    env += pal.b1 * b1 * 1.05f;
+    env += pal.b2 * b2 * 0.90f;
+    env += pal.b3 * b3 * 0.80f;
     float sun = pow(saturate(dot(r, normalize(float3(0.35f, 0.8f, 0.45f)))), 36.0f);
-    env += float3(1.00f, 0.90f, 0.75f) * sun * 1.6f;
+    env += float3(1.00f, 0.92f, 0.82f) * sun * 1.6f;
     return env;
 }
 
-float3 trace(float3 ro, float3 rd, float t, out float coverage) {
+float3 trace(float3 ro, float3 rd, float t, Pal pal, out float coverage) {
     coverage = 0.0f;
     float b = dot(ro, rd);
-    float c = dot(ro, ro) - 1.22f * 1.22f;
+    float c = dot(ro, ro) - 1.23f * 1.23f;
     float disc = b * b - c;
     if (disc <= 0.0f) return float3(0.0f);
 
@@ -186,13 +246,13 @@ float3 trace(float3 ro, float3 rd, float t, out float coverage) {
         if (d < 0.0012f) {
             float3 n = calcNormal(p, t);
             float3 r = reflect(rd, n);
-            float3 env = studio(r, t);
+            float3 env = studio(r, t, pal);
             float fres = pow(1.0f - saturate(dot(-rd, n)), 3.0f);
             float3 tint = 0.5f + 0.5f * cos(
-                6.28318f * (dot(n.xy, float2(0.8f, 0.6f)) + 0.2f + t * 0.04f) +
+                6.28318f * (dot(n.xy, float2(0.8f, 0.6f)) + 0.2f + t * 0.07f) +
                 float3(0.0f, 2.0f, 4.0f));
             float3 surf = env * (0.78f + 0.22f * fres) + tint * 0.11f;
-            surf += float3(1.0f, 0.45f, 0.12f) * fres * 0.30f;
+            surf += pal.rim * fres * 0.30f;
             coverage = 1.0f;
             return surf;
         }
@@ -210,6 +270,7 @@ void gyro_overlay(uint3 tid : SV_DispatchThreadID) {
     float asp = float(pc.width) / float(pc.height);
     float3 accum_col = float3(0.0f);
     float accum_cov = 0.0f;
+    Pal pal = palette(pc.time);
 
     // 2x2 supersampling gives crisp ring edges and smooth straight-alpha coverage.
     for (int sy = 0; sy < 2; ++sy) {
@@ -217,10 +278,10 @@ void gyro_overlay(uint3 tid : SV_DispatchThreadID) {
             float2 off = float2(float(sx) - 0.5f, float(sy) - 0.5f) * 0.5f;
             float2 pix = float2(tid.x, tid.y) + 0.5f + off;
             float2 uv = pix / float2(pc.width, pc.height);
-            float2 sp = (uv - float2(0.58f, 0.53f)) * float2(asp, 1.0f);
+            float2 sp = (uv - float2(0.58f, 0.532f)) * float2(asp, 1.0f);
             float3 rd = normalize(float3(sp * 1.32f, -1.9f));
             float cov = 0.0f;
-            float3 col = trace(ro, rd, pc.time, cov);
+            float3 col = trace(ro, rd, pc.time, pal, cov);
             accum_col += col * cov;
             accum_cov += cov;
         }

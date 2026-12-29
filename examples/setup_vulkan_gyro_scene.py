@@ -12,7 +12,7 @@ Creates (or refreshes) the "Pahoe Zero-Copy" scene collection with:
   - 1920x1080 @ 60 fps canvas
   - `stage` source (channel `stage`, explicit DRM syncobj) — opaque studio backdrop
   - `gyro`  source (channel `gyro`, explicit DRM syncobj)  — transparent chrome overlay
-  - Title + proof text overlays
+  - Title + simple subtitle overlays (technical details go in the video description)
 
 Then run `python examples/pahoe_vulkan_gyro_obs.py`.
 """
@@ -30,7 +30,7 @@ except ImportError:
 
 COLLECTION = "Pahoe Zero-Copy"
 SCENE = "Vulkan Gyroscope"
-DESIRED_INPUTS = ("stage", "gyro", "Title", "Proof")
+DESIRED_INPUTS = ("stage", "gyro", "Title", "Subtitle")
 
 
 def main() -> int:
@@ -146,11 +146,11 @@ def main() -> int:
         },
     )
     ensure_input(
-        "Proof",
+        "Subtitle",
         "text_ft2_source_v2",
         {
-            "text": "pahoe.Image \u2192 OBS   \u2022   uploads=0   \u2022   downloads=0   \u2022   explicit DRM syncobj",
-            "font": {"face": "DejaVu Sans Mono", "size": 28, "flags": 0, "style": ""},
+            "text": "Zero-copy Vulkan overlay for OBS",
+            "font": {"face": "DejaVu Sans", "size": 32, "flags": 0, "style": ""},
             "color1": 0xFFFFC28A,
             "color2": 0xFFFFC28A,
             "outline": True,
@@ -165,14 +165,14 @@ def main() -> int:
             req("CreateSceneItem", {"sceneName": SCENE, "sourceName": name, "sceneItemEnabled": True})
 
     items = {it["sourceName"]: it for it in req("GetSceneItemList", {"sceneName": SCENE}).get("sceneItems", [])}
-    # OBS scene item index 0 is the bottom layer: stage -> gyro -> Title -> Proof.
-    for name, idx in (("stage", 0), ("gyro", 1), ("Title", 2), ("Proof", 3)):
+    # OBS scene item index 0 is the bottom layer: stage -> gyro -> Title -> Subtitle.
+    for name, idx in (("stage", 0), ("gyro", 1), ("Title", 2), ("Subtitle", 3)):
         if name in items:
             req(
                 "SetSceneItemIndex",
                 {"sceneName": SCENE, "sceneItemId": items[name]["sceneItemId"], "sceneItemIndex": idx},
             )
-    for name, pos in (("Title", (64.0, 30.0)), ("Proof", (64.0, 116.0))):
+    for name, pos in (("Title", (64.0, 30.0)), ("Subtitle", (64.0, 116.0))):
         if name in items:
             req(
                 "SetSceneItemTransform",

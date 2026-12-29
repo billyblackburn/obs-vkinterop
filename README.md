@@ -102,7 +102,7 @@ Deck RADV both channels run at a sustained **60 FPS** with `uploads=0 downloads=
 reporting `explicit_sync_waits` for every frame.
 
 One-time OBS scene setup (creates the `Pahoe Zero-Copy` collection with `stage`/`gyro`
-sources plus title/proof overlays; requires OBS obs-websocket enabled and optional
+sources plus title/subtitle overlays; requires OBS obs-websocket enabled and optional
 `websocket-client`):
 
 ```bash

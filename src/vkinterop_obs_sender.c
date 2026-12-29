@@ -4,6 +4,7 @@
  * DMA-BUF + optional DRM syncobj explicit GPU sync.
  */
 #include "obs_vkinterop_proto.h"
+#include "obs_vkinterop_sender.h"
 
 #include <vkinterop.h>
 #include <vulkan/vulkan.h>
@@ -37,7 +38,7 @@ static void set_err(const char *fmt, ...) {
     va_end(ap);
 }
 
-typedef struct vkinterop_obs_sender {
+struct vkinterop_obs_sender {
     uint32_t width;
     uint32_t height;
     size_t frame_bytes;
@@ -63,7 +64,12 @@ typedef struct vkinterop_obs_sender {
     VkFence fences[NUM_SLOTS];
 
     int sock_fd;
-} vkinterop_obs_sender_t;
+
+    /* External DMA-BUF mode (caller owns slots and GPU submission). */
+    bool external;
+    uint32_t num_slots;
+    uint64_t last_sync_point;
+};
 
 SENDER_API const char *vkinterop_obs_sender_last_error(void) {
     return g_err;
@@ -582,6 +588,135 @@ SENDER_API int vkinterop_obs_sender_send_rgba(vkinterop_obs_sender_t *s,
         set_err("OBS disconnected: %s", strerror(errno));
         return -1;
     }
+    s->frame_id++;
+    return 0;
+}
+
+
+SENDER_API vkinterop_obs_sender_t *vkinterop_obs_sender_connect_external(uint32_t width,
+                                                                        uint32_t height,
+                                                                        uint32_t drm_format,
+                                                                        uint32_t num_slots,
+                                                                        const vkinterop_obs_external_slot_t *slots,
+                                                                        int syncobj_fd,
+                                                                        const char *channel,
+                                                                        const char *custom_socket_path,
+                                                                        double wait_seconds) {
+    g_err[0] = '\0';
+    if (width == 0 || height == 0 || drm_format == 0 ||
+        num_slots == 0 || num_slots > OBS_VKINTEROP_MAX_SLOTS || !slots) {
+        set_err("invalid external slot configuration");
+        return NULL;
+    }
+    for (uint32_t i = 0; i < num_slots; ++i) {
+        if (slots[i].fd < 0 || slots[i].stride == 0) {
+            set_err("external slot %u has invalid fd/stride", i);
+            return NULL;
+        }
+    }
+    if (syncobj_fd < -1) {
+        set_err("invalid syncobj_fd %d", syncobj_fd);
+        return NULL;
+    }
+
+    char resolved[108];
+    const char *socket_path = custom_socket_path;
+    if (!socket_path || socket_path[0] == '\0') {
+        if (!obs_vkinterop_channel_socket_path(channel, resolved, sizeof(resolved))) {
+            set_err("invalid channel name '%s'", channel ? channel : "");
+            return NULL;
+        }
+        socket_path = resolved;
+    }
+
+    vkinterop_obs_sender_t *s = (vkinterop_obs_sender_t *)calloc(1, sizeof(*s));
+    if (!s) {
+        set_err("out of host memory");
+        return NULL;
+    }
+    s->width = width;
+    s->height = height;
+    s->frame_bytes = (size_t)width * (size_t)height * 4u;
+    s->sock_fd = -1;
+    s->external = true;
+    s->num_slots = num_slots;
+    s->explicit_sync = syncobj_fd >= 0;
+
+    int send_fds[OBS_VKINTEROP_MAX_FDS];
+    for (uint32_t i = 0; i < OBS_VKINTEROP_MAX_FDS; ++i) {
+        send_fds[i] = -1;
+    }
+    for (uint32_t i = 0; i < num_slots; ++i) {
+        send_fds[i] = slots[i].fd;
+    }
+    size_t send_fd_count = num_slots;
+    if (syncobj_fd >= 0) {
+        send_fds[send_fd_count++] = syncobj_fd;
+    }
+
+    s->sock_fd = connect_socket(socket_path, wait_seconds);
+    if (s->sock_fd < 0) {
+        vkinterop_obs_sender_destroy(s);
+        return NULL;
+    }
+
+    obs_vkinterop_msg_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.magic = OBS_VKINTEROP_MAGIC;
+    cfg.version = OBS_VKINTEROP_VERSION;
+    cfg.type = OBS_VKINTEROP_MSG_CONFIG;
+    cfg.flags = s->explicit_sync ? OBS_VKINTEROP_FLAG_EXPLICIT_SYNC : OBS_VKINTEROP_FLAG_NONE;
+    cfg.width = width;
+    cfg.height = height;
+    cfg.drm_format = drm_format;
+    cfg.num_slots = num_slots;
+    for (uint32_t i = 0; i < num_slots; ++i) {
+        cfg.strides[i] = slots[i].stride;
+        cfg.offsets[i] = slots[i].offset;
+        cfg.modifiers[i] = slots[i].modifier;
+    }
+    if (obs_vkinterop_send_msg(s->sock_fd, &cfg, send_fds, send_fd_count) != 0) {
+        set_err("failed sending external CONFIG to OBS: %s", strerror(errno));
+        vkinterop_obs_sender_destroy(s);
+        return NULL;
+    }
+    return s;
+}
+
+SENDER_API int vkinterop_obs_sender_send_external(vkinterop_obs_sender_t *s,
+                                                  uint32_t slot,
+                                                  uint64_t sync_point) {
+    if (!s || !s->external) {
+        set_err("sender is not an external-slot connection");
+        return -1;
+    }
+    if (slot >= s->num_slots) {
+        set_err("external slot %u out of range (%u slots)", slot, s->num_slots);
+        return -1;
+    }
+    if (s->explicit_sync) {
+        if (sync_point == 0 || sync_point <= s->last_sync_point) {
+            set_err("sync_point must increase monotonically above %llu (got %llu)",
+                    (unsigned long long)s->last_sync_point, (unsigned long long)sync_point);
+            return -1;
+        }
+    } else {
+        sync_point = 0;
+    }
+
+    obs_vkinterop_msg_t fmsg;
+    memset(&fmsg, 0, sizeof(fmsg));
+    fmsg.magic = OBS_VKINTEROP_MAGIC;
+    fmsg.version = OBS_VKINTEROP_VERSION;
+    fmsg.type = OBS_VKINTEROP_MSG_FRAME;
+    fmsg.slot = slot;
+    fmsg.frame_id = s->frame_id;
+    fmsg.sync_point = sync_point;
+    if (obs_vkinterop_send_msg(s->sock_fd, &fmsg, NULL, 0) != 0) {
+        set_err("OBS disconnected: %s", strerror(errno));
+        return -1;
+    }
+    s->last_sync_point = sync_point;
     s->frame_id++;
     return 0;
 }

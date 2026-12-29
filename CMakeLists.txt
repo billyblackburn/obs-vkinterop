@@ -54,6 +54,11 @@ endif()
 install(TARGETS obs-vkinterop
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/obs-plugins"
 )
+install(FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/obs_vkinterop_proto.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/obs_vkinterop_sender.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+)
 
 # --- Protocol unit tests ---
 option(OBS_VKINTEROP_BUILD_TESTS "Build obs-vkinterop protocol tests" ON)
@@ -101,6 +106,19 @@ if(OBS_VKINTEROP_BUILD_DEMO)
             if(UNIX AND NOT APPLE)
                 target_link_options(vkinterop_obs_sender PRIVATE "-Wl,--allow-shlib-undefined")
             endif()
+        endif()
+
+        add_executable(obs_vkinterop_sender_test tests/test_sender_external.c)
+        target_include_directories(obs_vkinterop_sender_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+        target_link_libraries(obs_vkinterop_sender_test PRIVATE vkinterop_obs_sender)
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(obs_vkinterop_sender_test PRIVATE -Wall -Wextra)
+            if(UNIX AND NOT APPLE)
+                target_link_options(obs_vkinterop_sender_test PRIVATE "-Wl,--allow-shlib-undefined")
+            endif()
+        endif()
+        if(OBS_VKINTEROP_BUILD_TESTS)
+            add_test(NAME obs_vkinterop_sender_test COMMAND obs_vkinterop_sender_test)
         endif()
 
         if(GLSLC_EXECUTABLE)

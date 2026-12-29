@@ -79,11 +79,44 @@ with Sender(1280, 720, channel="default") as obs:
     obs.send_rgba(frame)
 ```
 
-**`pahoehoe` 4,096-star colliding galaxy overlay:**
+**`pahoehoe` 4,096-star colliding galaxy overlay (legacy host-buffer sender path):**
 
 ```bash
 python examples/pahoehoe_nbody_obs.py --channel galaxy --size 720 --stars 4096
 ```
+
+**`pahoehoe` Vulkan Gyroscope — true zero-copy `pahoe.Image` overlay (recommended):**
+
+[`examples/pahoe_vulkan_gyro_obs.py`](examples/pahoe_vulkan_gyro_obs.py) streams two
+GPU-rendered channels directly from `pahoe.Image` DMA-BUF exports into OBS with **no host
+uploads/downloads in the streaming loop** (asserted via `Device.stats()`):
+
+- `stage` — full-frame obsidian studio backdrop (`1920x1080`, opaque Slang kernel)
+- `gyro` — transparent raymarched chrome gyroscope + crystal (`1920x1080`, 2x2 anti-aliased
+  straight-alpha overlay)
+
+Each frame writes directly into the active `pahoe.Image` slot with Slang storage-image kernels,
+signals an exported DRM timeline semaphore, and sends a zero-fd FRAME notification. On Steam
+Deck RADV both channels run at a sustained **60 FPS** with `uploads=0 downloads=0` and OBS
+reporting `explicit_sync_waits` for every frame.
+
+One-time OBS scene setup (creates the `Pahoe Zero-Copy` collection with `stage`/`gyro`
+sources plus title/proof overlays; requires OBS obs-websocket enabled and optional
+`websocket-client`):
+
+```bash
+python examples/setup_vulkan_gyro_scene.py
+```
+
+Then run the two producers:
+
+```bash
+python examples/pahoe_vulkan_gyro_obs.py
+# or: python examples/pahoe_vulkan_gyro_obs.py --seconds 30 --fps 60
+```
+
+For manual OBS setup, add two **vkinterop Zero-Copy DMA-BUF** sources with channels `stage`
+and `gyro` (explicit DRM syncobj enabled) on a 1920x1080 @ 60 fps canvas.
 
 ---
 
@@ -93,6 +126,15 @@ python examples/pahoehoe_nbody_obs.py --channel galaxy --size 720 --stars 4096
 - **Channel path:** `$HOME/.cache/obs-vkinterop/<channel>.sock` (sanitized `[A-Za-z0-9._-]`, works across Flatpak sandboxes because Flatpak isolates `/tmp`), or `@name` for Linux abstract sockets.
 - **`OBS_VKINTEROP_MSG_CONFIG` (sent once on connect/resize):** width, height, DRM fourcc (`ABGR8888`/`ARGB8888`/`XBGR8888`/`XRGB8888`), `num_slots` (1–3), per-slot `stride`/`offset`/`modifier`, plus `num_slots` DMA-BUF fds (and 1 optional timeline DRM syncobj fd when `OBS_VKINTEROP_FLAG_EXPLICIT_SYNC` is set).
 - **`OBS_VKINTEROP_MSG_FRAME` (per frame, 0 fds):** `slot`, `frame_id`, and monotonic `sync_point` (`>= 1` for explicit GPU wait).
+
+## Sender API (`include/obs_vkinterop_sender.h`)
+
+- **Owned-slot sender:** `vkinterop_obs_sender_create_channel()` + `vkinterop_obs_sender_send_rgba()` (Python `Sender.send_rgba`, used by the legacy N-body example) owns its Vulkan device and copies host RGBA8 bytes into its DMA-BUF slots.
+- **External zero-copy slots:** `vkinterop_obs_sender_connect_external()` +
+  `vkinterop_obs_sender_send_external()` (Python `ExternalSender.send_slot`) attach
+  caller-owned DMA-BUF slots (`fd`, `stride`, `offset`, `modifier`) and an optional exported
+  timeline syncobj fd directly — no sender Vulkan device, no host copy. The caller renders into
+  the slots and submits GPU work signaling the timeline point before publishing each frame.
 
 ---
 

@@ -70,11 +70,11 @@ void stage_backdrop(uint3 tid : SV_DispatchThreadID) {
     float2 uv = (float2(tid.x, tid.y) + 0.5f) / float2(pc.width, pc.height);
     float2 q = uv - 0.5f;
     float r2 = dot(q, q);
-    float3 bg = lerp(float3(0.006f, 0.008f, 0.022f), float3(0.020f, 0.032f, 0.085f),
+    float3 bg = lerp(float3(0.008f, 0.006f, 0.016f), float3(0.060f, 0.030f, 0.050f),
                      saturate(1.0f - r2 * 2.2f));
-    bg += float3(0.020f, 0.055f, 0.140f) *
+    bg += float3(0.100f, 0.035f, 0.030f) *
           exp(-r2 * 7.0f) * (0.85f + 0.15f * sin(pc.time * 0.7f));
-    bg += float3(0.070f, 0.030f, 0.050f) *
+    bg += float3(0.070f, 0.030f, 0.045f) *
           exp(-abs(uv.y - 0.78f) * 10.0f) * 0.35f;
     // Static per-pixel dither so dark gradients stay clean through H.264 encoding.
     bg += (hash21(float2(tid.x, tid.y)) - 0.5f) * 0.010f;
@@ -129,14 +129,18 @@ float sdOcta(float3 p, float s) {
 
 float map(float3 p, float t) {
     float d = 100.0f;
-    float3 a = rotX(rotY(p, t * 0.42f), 0.55f);
-    d = min(d, sdTorusZ(a, 1.02f, 0.105f));
-    float3 b = rotY(rotX(p, 1.05f), -t * 0.33f);
-    d = min(d, sdTorusZ(b, 1.02f, 0.105f));
-    float3 c = rotZ(rotX(p, -0.85f), t * 0.26f);
-    d = min(d, sdTorusZ(c, 1.02f, 0.105f));
-    float3 o = rotY(rotX(p, t * 0.3f), t * 0.4f);
-    d = min(d, sdOcta(o, 0.33f) - 0.035f);
+    float3 a = rotX(rotY(p, t * 0.40f), 0.25f);
+    d = min(d, sdTorusZ(a, 1.04f, 0.075f));
+    float3 b = rotY(rotX(p, 0.95f), -t * 0.32f);
+    d = min(d, sdTorusZ(b, 1.04f, 0.075f));
+    float3 c = rotZ(rotX(p, -0.75f), t * 0.27f);
+    d = min(d, sdTorusZ(c, 1.04f, 0.075f));
+    float3 e = rotZ(rotY(p, 0.60f), 1.15f);
+    d = min(d, sdTorusZ(e, 0.78f, 0.060f));
+    float3 f = rotY(rotX(p, -0.50f), t * 0.21f + 0.70f);
+    d = min(d, sdTorusZ(f, 0.78f, 0.060f));
+    float3 o = rotY(rotX(p, t * 0.35f), t * 0.45f);
+    d = min(d, sdOcta(o, 0.29f) - 0.035f);
     return d;
 }
 
@@ -152,16 +156,16 @@ float3 calcNormal(float3 p, float t) {
 
 float3 studio(float3 r, float t) {
     float y = saturate(r.y * 0.5f + 0.5f);
-    float3 env = lerp(float3(0.008f, 0.012f, 0.035f), float3(0.045f, 0.085f, 0.22f), y);
-    env += float3(0.05f, 0.10f, 0.28f) * exp(-abs(r.y - 0.05f) * 7.0f);
+    float3 env = lerp(float3(0.012f, 0.008f, 0.018f), float3(0.110f, 0.055f, 0.075f), y);
+    env += float3(0.16f, 0.06f, 0.03f) * exp(-abs(r.y - 0.05f) * 7.0f);
     float b1 = smoothstep(0.20f, 0.0f, abs(r.y - 0.26f - 0.10f * sin(r.x * 2.2f + t * 0.3f)));
     float b2 = smoothstep(0.16f, 0.0f, abs(r.x - 0.58f - 0.10f * sin(r.z * 2.0f - t * 0.25f)));
     float b3 = smoothstep(0.14f, 0.0f, abs(r.x + 0.62f + 0.08f * sin(r.y * 3.0f)));
-    env += float3(0.20f, 0.82f, 1.00f) * b1 * 1.05f;
-    env += float3(1.00f, 0.25f, 0.55f) * b2 * 0.90f;
-    env += float3(1.00f, 0.68f, 0.22f) * b3 * 0.80f;
+    env += float3(1.00f, 0.32f, 0.06f) * b1 * 1.05f;
+    env += float3(1.00f, 0.74f, 0.28f) * b2 * 0.90f;
+    env += float3(0.20f, 0.78f, 0.88f) * b3 * 0.80f;
     float sun = pow(saturate(dot(r, normalize(float3(0.35f, 0.8f, 0.45f)))), 36.0f);
-    env += float3(0.95f, 0.98f, 1.0f) * sun * 1.6f;
+    env += float3(1.00f, 0.90f, 0.75f) * sun * 1.6f;
     return env;
 }
 
@@ -188,7 +192,7 @@ float3 trace(float3 ro, float3 rd, float t, out float coverage) {
                 6.28318f * (dot(n.xy, float2(0.8f, 0.6f)) + 0.2f + t * 0.04f) +
                 float3(0.0f, 2.0f, 4.0f));
             float3 surf = env * (0.78f + 0.22f * fres) + tint * 0.11f;
-            surf += float3(0.15f, 0.65f, 1.0f) * fres * 0.45f;
+            surf += float3(1.0f, 0.45f, 0.12f) * fres * 0.30f;
             coverage = 1.0f;
             return surf;
         }
@@ -202,7 +206,7 @@ float3 trace(float3 ro, float3 rd, float t, out float coverage) {
 [numthreads(8, 8, 1)]
 void gyro_overlay(uint3 tid : SV_DispatchThreadID) {
     if (tid.x >= pc.width || tid.y >= pc.height) return;
-    float3 ro = float3(0.0f, 0.08f, 4.6f);
+    float3 ro = float3(0.0f, 0.08f, 4.45f);
     float asp = float(pc.width) / float(pc.height);
     float3 accum_col = float3(0.0f);
     float accum_cov = 0.0f;
@@ -213,8 +217,8 @@ void gyro_overlay(uint3 tid : SV_DispatchThreadID) {
             float2 off = float2(float(sx) - 0.5f, float(sy) - 0.5f) * 0.5f;
             float2 pix = float2(tid.x, tid.y) + 0.5f + off;
             float2 uv = pix / float2(pc.width, pc.height);
-            float2 sp = (uv - float2(0.5f, 0.532f)) * float2(asp, 1.0f);
-            float3 rd = normalize(float3(sp * 1.35f, -1.9f));
+            float2 sp = (uv - float2(0.58f, 0.53f)) * float2(asp, 1.0f);
+            float3 rd = normalize(float3(sp * 1.32f, -1.9f));
             float cov = 0.0f;
             float3 col = trace(ro, rd, pc.time, cov);
             accum_col += col * cov;

@@ -85,39 +85,29 @@ with Sender(1280, 720, channel="default") as obs:
 python examples/pahoehoe_nbody_obs.py --channel galaxy --size 720 --stars 4096
 ```
 
-**`pahoehoe` Vulkan Gyroscope — true zero-copy `pahoe.Image` overlay (recommended):**
+**`pahoehoe` “NumPy on Vulkan” — true zero-copy `pahoe.Image` stream (recommended):**
 
-[`examples/pahoe_vulkan_gyro_obs.py`](examples/pahoe_vulkan_gyro_obs.py) streams two
-GPU-rendered channels directly from `pahoe.Image` DMA-BUF exports into OBS with **no host
-uploads/downloads in the streaming loop** (asserted via `Device.stats()`):
+[`pahoehoe/examples/integrations/numpy_gpu_demo.py`](https://github.com/billyblackburn/pahoehoe/blob/main/examples/integrations/numpy_gpu_demo.py)
+computes an animated wave-interference field with ordinary NumPy expressions (`np.sqrt`, `np.sin`,
+`np.exp`) on `pahoe.Array`, colorizes it into `pahoe.Image` RGBA8 storage slots with a Slang kernel,
+and streams those exported DMA-BUF slots to OBS through this repo's Python `ExternalSender`:
 
-- `stage` — full-frame obsidian studio backdrop with slowly shifting aura (`1920x1080`, opaque Slang kernel)
-- `gyro` — transparent raymarched five-ring chrome armillary + crystal (`1920x1080`, right-weighted
-  framing, smooth-blended ring intersections, 2x2 anti-aliased straight-alpha overlay); accent
-  palette drifts smoothly between Ember, Magenta/Violet, and Teal/Gold over ~28 s
-
-Each frame writes directly into the active `pahoe.Image` slot with Slang storage-image kernels,
-signals an exported DRM timeline semaphore, and sends a zero-fd FRAME notification. On Steam
-Deck RADV both channels run at a sustained **60 FPS** with `uploads=0 downloads=0` and OBS
-reporting `explicit_sync_waits` for every frame.
-
-One-time OBS scene setup (creates the `Pahoe Zero-Copy` collection with `stage`/`gyro`
-sources plus title/subtitle overlays; requires OBS obs-websocket enabled and optional
-`websocket-client`):
+- **Zero host copies in the render loop** — `uploads=0 downloads=0` after setup, asserted via
+  `Device.stats()`; each frame writes directly into the active `pahoe.Image` slot.
+- **Explicit GPU sync** — the caller signals an exported DRM timeline semaphore and sends a zero-fd
+  FRAME notification; OBS waits on the timeline point.
+- **Verified on Steam Deck RADV** — 1920×1080@60 sustained 60.0 FPS with explicit DRM syncobj and
+  0 Vulkan validation errors; NumPy/pahoe field parity max diff `5.36e-06`.
 
 ```bash
-python examples/setup_vulkan_gyro_scene.py
+cd pahoehoe
+PYTHONPATH=../obs-vkinterop/python python examples/integrations/numpy_gpu_demo.py \
+    --obs-channel numpy --seconds 30
 ```
 
-Then run the two producers:
-
-```bash
-python examples/pahoe_vulkan_gyro_obs.py
-# or: python examples/pahoe_vulkan_gyro_obs.py --seconds 30 --fps 60
-```
-
-For manual OBS setup, add two **vkinterop Zero-Copy DMA-BUF** sources with channels `stage`
-and `gyro` (explicit DRM syncobj enabled) on a 1920x1080 @ 60 fps canvas.
+Then add a **vkinterop Zero-Copy DMA-BUF** source with channel `numpy` (explicit DRM syncobj
+enabled) on a 1920×1080 @ 60 fps OBS canvas. Headless parity/benchmark and `--save frame.png` work
+without OBS.
 
 ---
 
